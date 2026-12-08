@@ -94,7 +94,7 @@ Plugins, managed by [Vundle](https://github.com/VundleVim/Vundle.vim):
 
 - [jlanzarotta/bufexplorer](https://github.com/jlanzarotta/bufexplorer)
 - [jiangmiao/auto-pairs](https://github.com/jiangmiao/auto-pairs)
-- [nvie/vim-flake8](https://github.com/nvie/vim-flake8)
+- [dense-analysis/ale](https://github.com/dense-analysis/ale) (lints Python with ruff and C++ with clangd when they are installed)
 - [octol/vim-cpp-enhanced-highlight](https://github.com/octol/vim-cpp-enhanced-highlight)
 - [preservim/nerdcommenter](https://github.com/preservim/nerdcommenter)
 - [tpope/vim-fugitive](https://github.com/tpope/vim-fugitive)

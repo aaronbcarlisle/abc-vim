@@ -110,7 +110,7 @@ if !has ("ide")
         " some useful plugins
         Plugin 'jlanzarotta/bufexplorer'
         Plugin 'jiangmiao/auto-pairs'
-        Plugin 'nvie/vim-flake8'
+        Plugin 'dense-analysis/ale'
         Plugin 'octol/vim-cpp-enhanced-highlight'
         Plugin 'preservim/nerdcommenter'
         Plugin 'tpope/vim-fugitive'
@@ -136,8 +136,8 @@ filetype plugin indent on
 " set the mapleader to be comma ',' for faster keybinds
 let mapleader=','
 
-" set 80 for PEP8 and 120 for C++ and SDK APIs
-set colorcolumn=80,120
+" mark the column after 'textwidth' and 120 for C++ and SDK APIs
+set colorcolumn=+1,120
 highlight ColorColumn ctermbg=DarkGray
 
 " turn on line numbers (with relative line numbers for easier movement)
@@ -277,6 +277,10 @@ set undofile
 " set information to save when creating a session
 set sessionoptions=buffers,resize,winpos,winsize
 
+" reload files changed outside Vim (Claude edits) when Vim regains focus or a
+" buffer is entered
+set autoread
+
 " set the language to everything NOT American English.
 set spelllang=en_gb,en_au,en_ca
 
@@ -298,6 +302,11 @@ if has("autocmd")
    " (syntax is already enabled globally via 'syntax on' near the top; a
    " BufEnter autocmd that re-ran it would undo the ,sy / :syntax off toggle.)
 
+   augroup reload_changed
+       autocmd!
+       autocmd FocusGained,BufEnter * silent! checktime
+   augroup END
+
    " set current directory to that of the opened files
    augroup set_working_path
        autocmd!
@@ -313,20 +322,19 @@ if has("autocmd")
        autocmd BufNewFile,BufRead *.zsh,.zshrc,.zshenv,.zprofile,.zlogin,.zlogout setlocal filetype=zsh
    augroup END
 
-   " filetype specific tabbing
+   " filetype specific tabbing, the fallback for repos without an
+   " .editorconfig (the editorconfig package below runs after it)
    augroup set_tabbing
        autocmd!
        autocmd FileType * setlocal ts=4 sts=4 sw=4 noexpandtab cindent
-       autocmd FileType python,vim,vimrc setlocal ts=4 sts=4 sw=4 expandtab
+       autocmd FileType python,vim,vimrc,yaml setlocal ts=4 sts=4 sw=4 expandtab
    augroup END
 
-   " set default textwidth (80 everywhere, 79 for Python). Use the real
-   " 'textwidth' option via setlocal -- b:textwidth was just an unused variable,
-   " and a global default avoids BufEnter clobbering the Python-specific value.
+   " default textwidth: 80, and ruff's default of 88 for Python
    set textwidth=80
    augroup set_text_width
        autocmd!
-       autocmd FileType python setlocal textwidth=79
+       autocmd FileType python setlocal textwidth=88
    augroup END
 endif
 
@@ -427,6 +435,18 @@ if !has ("ide")
 
     " set bufexplorer keybinds
     let g:bufExplorerSplitHorzSize=1
+
+    " follow each repo's .editorconfig (indent, line length); ships with Vim 9.1
+    " colorcolumn already marks 'textwidth', so the package needn't add one
+    let g:EditorConfig_max_line_indicator = 'none'
+    silent! packadd! editorconfig
+
+    " ALE: lint with the same tools Claude's lint hook uses, and only those
+    let g:ale_linters_explicit = 1
+    let g:ale_linters = {
+          \ 'python': ['ruff'],
+          \ 'cpp': ['clangd'],
+          \ }
 
     " set octol settings for C++
     let g:cpp_class_scope_highlight=1

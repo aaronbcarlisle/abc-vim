@@ -7,7 +7,7 @@ My personal Vim setup for Linux, macOS, and Windows. Inspired by
 
 - The [hybrid](https://github.com/w0ng/vim-hybrid) colour scheme, line numbers,
   mouse support, the system clipboard and persistent undo.
-- The plugins listed under [Credits](#credits), managed by Vundle.
+- Seven plugins, managed by Vundle: see [Plugins](#plugins).
 - Files changed outside Vim reload when Vim regains focus or you enter the
   buffer, and trailing whitespace is stripped on save.
 - 4-space tabs by default, spaces for Python, Vim and YAML. A repo's
@@ -31,6 +31,26 @@ The leader key is `,`. The main mappings:
 | `,p`                   | Install new plugins (`:PluginInstall`)             |
 | `,rn` `,sy`            | Toggle relative line numbers, syntax highlighting  |
 | `Space`                | Clear the search highlight                         |
+
+## Plugins
+
+[Vundle](https://github.com/VundleVim/Vundle.vim) manages the plugins. The
+installers set it up and install them all. After adding a `Plugin` line to the
+`.vimrc`, press `,p` (`:PluginInstall`). `:PluginUpdate` updates them.
+
+| Plugin | What it does | How it's set up here |
+| ------ | ------------ | -------------------- |
+| [bufexplorer](https://github.com/jlanzarotta/bufexplorer) | Lists the open buffers, to switch between them or close them | `,bb` toggles it. Its own `,bs` and `,bv` open it in a horizontal or a vertical split |
+| [auto-pairs](https://github.com/jiangmiao/auto-pairs) | Types the closing bracket, paren or quote for you, and deletes the pair together | Defaults |
+| [ALE](https://github.com/dense-analysis/ale) | Lints as you edit and marks the problems in the sign column | Runs only ruff for Python and clangd for C++ (see [Optional tools](#optional-tools)). `:ALENext` and `:ALEPrevious` jump between problems; `:ALEDetail` shows the full message |
+| [vim-cpp-enhanced-highlight](https://github.com/octol/vim-cpp-enhanced-highlight) | Extra C++ highlighting for standard library names, class scopes and templates | Class-scope and template highlighting are on |
+| [nerdcommenter](https://github.com/preservim/nerdcommenter) | Comments and uncomments code in any language | Defaults: `,cc` comments, `,cu` uncomments and `,c<Space>` toggles the line or the selection |
+| [vim-fugitive](https://github.com/tpope/vim-fugitive) | Git inside Vim | Defaults: `:Git` opens the status window, `:Git blame` and `:Gdiffsplit` work on the current file, and `:Git <command>` runs anything else |
+| [python-syntax-enhanced](https://github.com/aaronbcarlisle/python-syntax-enhanced) | Python highlighting that understands type annotations | All of its highlighting is on (`python_highlight_all`) |
+
+Two things here aren't Vundle plugins. The hybrid colour scheme is a file in
+this repo (`colors/hybrid.vim`), and `.editorconfig` support is a package that
+ships with Vim.
 
 ## Install
 
@@ -138,7 +158,7 @@ Plugins, managed by [Vundle](https://github.com/VundleVim/Vundle.vim):
 
 - [jlanzarotta/bufexplorer](https://github.com/jlanzarotta/bufexplorer)
 - [jiangmiao/auto-pairs](https://github.com/jiangmiao/auto-pairs)
-- [dense-analysis/ale](https://github.com/dense-analysis/ale) (lints Python with ruff and C++ with clangd when they are installed)
+- [dense-analysis/ale](https://github.com/dense-analysis/ale)
 - [octol/vim-cpp-enhanced-highlight](https://github.com/octol/vim-cpp-enhanced-highlight)
 - [preservim/nerdcommenter](https://github.com/preservim/nerdcommenter)
 - [tpope/vim-fugitive](https://github.com/tpope/vim-fugitive)

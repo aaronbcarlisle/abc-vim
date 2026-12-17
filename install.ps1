@@ -211,10 +211,18 @@ function Reset-InPlace($Dir) {
 # remote. When downloaded/run standalone, fall back to the remote clone.
 function Resolve-Full($p) { try { [System.IO.Path]::GetFullPath($p).TrimEnd('\', '/') } catch { $p } }
 
+# The root of the git checkout holding $Dir; nothing, with a non-zero
+# $LASTEXITCODE, outside a repo. Windows PowerShell 5.1 turns git's redirected
+# stderr into a terminating error under 'Stop', hence 'Continue' here.
+function Get-GitRoot($Dir) {
+    $ErrorActionPreference = 'Continue'
+    & git -C $Dir rev-parse --show-toplevel 2>$null
+}
+
 $ScriptDir = if ($PSCommandPath) { Split-Path -Parent $PSCommandPath } else { $null }
 $LocalSrc  = $null
 if ($ScriptDir) {
-    $top = (& git -C $ScriptDir rev-parse --show-toplevel 2>$null)
+    $top = Get-GitRoot $ScriptDir
     # Require markers specific to abc-vim, not just any repo with a root .vimrc,
     # so we never recursively copy an unrelated dotfiles/home tree into vimfiles.
     if ($LASTEXITCODE -eq 0 -and $top -and

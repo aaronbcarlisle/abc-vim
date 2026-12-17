@@ -3,7 +3,39 @@
 My personal Vim setup for Linux, macOS, and Windows. Inspired by
 [irrigger/ir-vim](https://github.com/irrigger/ir-vim).
 
+## What you get
+
+- The [hybrid](https://github.com/w0ng/vim-hybrid) colour scheme, line numbers,
+  mouse support, the system clipboard and persistent undo.
+- The plugins listed under [Credits](#credits), managed by Vundle.
+- Files changed outside Vim reload when Vim regains focus or you enter the
+  buffer, and trailing whitespace is stripped on save.
+- 4-space tabs by default, spaces for Python, Vim and YAML. A repo's
+  `.editorconfig` overrides that (Vim 9.1 or later, which ships the package).
+- ALE lints Python with ruff and C++ with clangd, when they are installed: see
+  [Optional tools](#optional-tools).
+- [IdeaVim](https://github.com/JetBrains/ideavim) support: `.ideavimrc` loads the
+  same `.vimrc`, which skips the parts IdeaVim can't run.
+
+The leader key is `,`. The main mappings:
+
+| Keys                   | Action                                             |
+| ---------------------- | -------------------------------------------------- |
+| `,w` `,q` `,bd`        | Write, quit, delete the buffer                     |
+| `,v` `,h`              | Split vertically, horizontally                     |
+| `Ctrl-H/J/K/L`         | Move between splits                                |
+| `,bb`                  | Toggle the buffer explorer                         |
+| `,e`                   | Run the current file with Python                   |
+| `,f`                   | Show the file's full path and copy it              |
+| `,x`                   | Edit `~/.vimrc` (it reloads on save)               |
+| `,p`                   | Install new plugins (`:PluginInstall`)             |
+| `,rn` `,sy`            | Toggle relative line numbers, syntax highlighting  |
+| `Space`                | Clear the search highlight                         |
+
 ## Install
+
+Needs Vim 8.2 or later, which ALE requires. The installers install git and Vim
+when they're missing, but don't upgrade an older Vim.
 
 The installers are idempotent, so you can run them multiple times to update. Each installer will:
 - Install any missing dependencies (git and vim)
@@ -53,6 +85,18 @@ powershell -ExecutionPolicy Bypass -File abc-vim-install.ps1
 git clone https://github.com/aaronbcarlisle/abc-vim.git $env:USERPROFILE\vimfiles
 powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\vimfiles\install.ps1
 ```
+
+### Optional tools
+
+The installers don't install the linters ALE uses. Without them everything
+else works and ALE stays quiet.
+
+| Tool   | Used for | Windows                                 | Linux / macOS                                                               |
+| ------ | -------- | --------------------------------------- | --------------------------------------------------------------------------- |
+| ruff   | Python   | `winget install --id astral-sh.ruff -e` | `pipx install ruff`, or `brew install ruff`                                 |
+| clangd | C++      | `winget install --id LLVM.clangd -e`    | `sudo apt install clangd`, or `brew install llvm` (add its `bin` to `PATH`) |
+
+Open a new terminal afterwards. In Vim, `:ALEInfo` shows which linters it found.
 
 ### Replacing a modified install (`--force` / `-Force`)
 

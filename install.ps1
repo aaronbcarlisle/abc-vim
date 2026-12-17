@@ -100,9 +100,14 @@ function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Update-SessionPath {
     # Add the registry PATH to this session's so a freshly installed tool is found.
     # Adding, not replacing, keeps what only this terminal has (an activated venv, say).
-    $env:Path = $env:Path + ';' +
-                [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+    # Only new entries: each call would otherwise grow PATH past Windows' 32767-character limit.
+    $entries = $env:Path -split ';'
+    $registry = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
                 [System.Environment]::GetEnvironmentVariable('Path', 'User')
+    foreach ($p in $registry -split ';') {
+        if ($p -and $entries -notcontains $p) { $entries += $p }
+    }
+    $env:Path = $entries -join ';'
 }
 
 # Try every package manager present on PATH in turn, not just the first one:

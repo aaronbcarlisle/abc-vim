@@ -378,7 +378,11 @@ offer() {
     esac
 }
 
-offer ruff
-offer clangd
+# One group to the end of the file: bash piped a script (curl ... | bash) parses
+# all of it before the first read, so the reads can't take the script's own lines.
+{
+    offer ruff
+    offer clangd
 
-info "All done! Start vim to enjoy your ABC Vim setup."
+    info "All done! Start vim to enjoy your ABC Vim setup."
+}

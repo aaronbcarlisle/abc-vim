@@ -176,7 +176,8 @@ ensure_dep() {
         return 0
     fi
     warn "'$1' is not installed - attempting to install it..."
-    if install_pkg "$1" && have "$1"; then
+    # stdin from /dev/null so the installer can't read answers meant for the prompts
+    if install_pkg "$1" < /dev/null && have "$1"; then
         info "Installed '$1'."
     else
         err "Could not install '$1'. Aborting."
@@ -295,7 +296,8 @@ fi
 
 # --- install the plugins ---------------------------------------------------
 info "Installing and updating plugins via Vundle..."
-if ! vim +PluginUpdate +qall > /dev/null 2>&1; then
+# stdin from /dev/null: vim spins forever on a closed stdin and would eat piped answers.
+if ! vim +PluginUpdate +qall > /dev/null 2>&1 < /dev/null; then
     err "Vim exited non-zero during plugin installation. Re-run 'vim +PluginUpdate' to retry."
     exit 1
 fi
@@ -329,14 +331,16 @@ pkg_cmd() {
     esac
     if have apt-get; then
         RUN=$ROOT_OK
+        # update first: a new machine's package lists are empty. It runs on its
+        # own (;) so an offline update doesn't stop an install from the cache.
         if [ "$1" = clangd ]; then
-            CMD="${SUDO}apt-get install -y clangd"
+            CMD="${SUDO}apt-get update; ${SUDO}apt-get install -y clangd"
         elif have pipx; then
             CMD="pipx install ruff"
             RUN=1
         else
             # Ubuntu has no ruff package
-            CMD="${SUDO}apt-get install -y pipx && pipx install ruff"
+            CMD="${SUDO}apt-get update; ${SUDO}apt-get install -y pipx && pipx install ruff"
         fi
     elif have dnf; then
         RUN=$ROOT_OK

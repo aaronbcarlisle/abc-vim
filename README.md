@@ -134,7 +134,7 @@ Install ruff? (y/n) [y]
 ```
 
 Enter, or no input at all, means yes. A program that is already installed isn't
-asked about, so a second run asks nothing. If an install fails, the installer
+asked about, so a second run, from a new terminal, asks nothing. If an install fails, the installer
 warns and carries on; ALE stays quiet without the linters and the rest works.
 
 | Where             | ruff                                                      | clangd                                                                         |
@@ -149,6 +149,10 @@ When the installer can't run the install itself (no package for your distro, no
 known package manager, or you aren't root and have no `sudo`), it prints the
 command instead. Open a new terminal afterwards. In Vim, `:ALEInfo` shows which
 linters it found.
+
+pipx puts ruff in `~/.local/bin`. On Ubuntu that directory joins `PATH` only at
+login, and only if it exists, so log out and in again (or run `pipx ensurepath`
+and open a new terminal) before Vim can find ruff.
 
 ### Replacing a modified install (`--force` / `-Force`)
 

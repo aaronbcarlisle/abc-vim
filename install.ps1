@@ -112,7 +112,13 @@ function Ensure-Dep($cmd, $wingetId, $chocoId, $scoopId, [switch]$Optional) {
     if ($Optional) {
         # Read-Host prints no prompt when stdin is piped, so print it ourselves.
         Write-Host "Install ${cmd}? (y/n) [y] " -NoNewline
-        if ((Read-Host) -match '^\s*n') { return }
+        $reply = ''
+        try { $reply = Read-Host }
+        catch [System.ArgumentException], [System.Management.Automation.PSInvalidOperationException] {
+            # Closed stdin (Windows PowerShell 5.1) or -NonInteractive: nobody to ask, so take the default.
+        }
+        # Anything but Enter or yes skips, as in install.sh.
+        if ($reply -notmatch '^\s*(y|$)') { return }
     } else {
         Write-Warn "'$cmd' is not installed - attempting to install it..."
     }
@@ -351,7 +357,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "Vim exited with code $LASTEXITCODE during plugin installation. Re-run 'vim +PluginUpdate' to retry."
 }
 
-# ALE's linters. Failing to install either is not fatal.
+# ALE's linters. Failing to install either is not fatal. The PATH of a terminal
+# opened before an earlier run is stale, so read it afresh or a second run asks again.
+Update-SessionPath
 Ensure-Dep 'ruff'   'astral-sh.ruff' 'ruff' 'ruff' -Optional
 Ensure-Dep 'clangd' 'LLVM.clangd'    'llvm' 'llvm' -Optional
 

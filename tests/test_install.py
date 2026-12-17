@@ -51,6 +51,7 @@ for tool in %s; do
         *) echo "test harness: a real $tool is reachable: $found" >&2; exit 97 ;;
     esac
 done
+[ -n "${CLOSE_STDIN:-}" ] && exec <&-
 exec "${BASH:-sh}" "$1"
 """ % " ".join(MANAGED)
 
@@ -269,9 +270,14 @@ class Sandbox:
             env["PATH"] = str(self.bin) + os.pathsep + str(FIXTURES / "tools")
         return env
 
-    def run(self, stdin=b""):
-        """Run the installer with exactly `stdin` (bytes, so line endings are the test's choice)."""
+    def run(self, stdin=b"", close_stdin=False, noninteractive=False):
+        """Run the installer with exactly `stdin` (bytes, so line endings are the test's choice).
+
+        close_stdin (sh only) closes the installer's stdin outright; noninteractive (PowerShell only) passes -NonInteractive.
+        """
         env = self.env()
+        if close_stdin:
+            env["CLOSE_STDIN"] = "1"
         if self.interp == "sh":
             if IS_WINDOWS:
                 bash = str(git_root() / "bin" / "bash.exe")
@@ -279,8 +285,10 @@ class Sandbox:
                 bash = shutil.which("sh")
             argv = [bash, "-c", SH_WRAPPER, "wrapper", (self.downloads / "install.sh").as_posix()]
         else:
-            argv = [shutil.which(self.interp), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                    str(self.downloads / "install.ps1")]
+            argv = [shutil.which(self.interp), "-NoProfile", "-ExecutionPolicy", "Bypass"]
+            if noninteractive:
+                argv.append("-NonInteractive")
+            argv += ["-File", str(self.downloads / "install.ps1")]
         return Result(subprocess.run(argv, input=stdin, capture_output=True, env=env, cwd=str(self.root),
                                      timeout=TIMEOUT))
 
@@ -375,6 +383,13 @@ class ShInstallerTest(InstallerTest):
     def test_replies_starting_with_n_skip(self):
         box = self.git_bash_box()
         result = box.run(stdin=b"n\nNo\n")
+        self.assertSucceeded(result)
+        self.assertAsked(result, "ruff", "clangd")
+        self.assertEqual(box.installs(), [])
+
+    def test_an_unrecognised_reply_skips(self):
+        box = self.git_bash_box()
+        result = box.run(stdin=b"q\nq\n")
         self.assertSucceeded(result)
         self.assertAsked(result, "ruff", "clangd")
         self.assertEqual(box.installs(), [])
@@ -523,6 +538,57 @@ class ShInstallerTest(InstallerTest):
                 self.assertAsked(result, "ruff", "clangd")
                 self.assertEqual([p for p in ("ruff", "clangd") if (box.bin / p).exists()], ["ruff"], box.calls())
 
+    def hungry_vim(self, box):
+        """A vim that reads all of its stdin, and says so when its stdin is closed."""
+        box._script("vim", 'printf \'%s\\n\' "vim $*" >> "$FAKE_LOG"\n'
+                           'if (: <&0) 2>/dev/null; then cat > /dev/null\n'
+                           'else echo "vim saw a closed stdin" >> "$FAKE_LOG"; fi\n')
+
+    def test_vim_cannot_swallow_the_answers(self):
+        box = self.git_bash_box()
+        self.hungry_vim(box)
+        result = box.run(stdin=b"n\nn\n")
+        self.assertSucceeded(result)
+        self.assertAsked(result, "ruff", "clangd")
+        self.assertEqual(box.installs(), [])
+
+    def test_vim_never_sees_a_closed_stdin(self):
+        box = self.git_bash_box()
+        self.hungry_vim(box)
+        result = box.run(close_stdin=True)
+        self.assertSucceeded(result)
+        self.assertAsked(result, "ruff", "clangd")
+        self.assertNotIn("vim saw a closed stdin", box.calls())
+        self.assertWingetCalls(box.installs(), "astral-sh.ruff", "LLVM.clangd")
+
+    @unittest.skipIf(IS_WINDOWS, "Git Bash's /usr/bin always has a vim")
+    def test_the_vim_install_cannot_swallow_the_answers(self):
+        box = self.linux_box("apt-get")
+        tools = box.root / "tools"
+        tools.mkdir()
+        for entry in os.listdir(FIXTURES / "tools"):
+            if entry != "vim":
+                os.symlink(FIXTURES / "tools" / entry, tools / entry)
+        (box.bin / "vim").unlink()
+        box._script("apt-get", 'printf \'%s\\n\' "apt-get $*" >> "$FAKE_LOG"\n'
+                               'cat > /dev/null\n'
+                               'printf \'#!/bin/sh\\nexit 0\\n\' > "${0%/*}/vim"\n'
+                               'chmod +x "${0%/*}/vim"\n')
+        env = box.env
+        box.env = lambda: dict(env(), PATH=str(box.bin) + os.pathsep + str(tools))
+        result = box.run(stdin=b"n\nn\n")
+        self.assertSucceeded(result)
+        self.assertAsked(result, "ruff", "clangd")
+        self.assertEqual(box.installs(), ["apt-get install -y vim"])
+
+    def test_apt_updates_the_package_lists_before_installing(self):
+        box = self.linux_box("apt-get")
+        result = box.run()
+        self.assertSucceeded(result)
+        calls = [c for c in box.calls() if c.startswith("apt-get")]
+        self.assertEqual(calls, ["apt-get update", "apt-get install -y pipx",
+                                 "apt-get update", "apt-get install -y clangd"])
+
 
 @unittest.skipUnless(PS_SHELLS, "install.ps1 is the Windows installer")
 class PowerShellInstallerTest(InstallerTest):
@@ -583,6 +649,24 @@ class PowerShellInstallerTest(InstallerTest):
                 self.assertSucceeded(result)
                 self.assertAsked(result, "ruff", "clangd")
                 self.assertWingetCalls(box, "astral-sh.ruff")
+
+    def test_an_unrecognised_reply_skips(self):
+        for shell in PS_SHELLS:
+            with self.subTest(shell=shell):
+                box = self.box(shell, "winget")
+                result = box.run(stdin=b"q\r\nq\r\n")
+                self.assertSucceeded(result)
+                self.assertAsked(result, "ruff", "clangd")
+                self.assertEqual(box.installs(), [])
+
+    def test_when_it_cannot_prompt_the_default_is_yes(self):
+        for shell in PS_SHELLS:
+            with self.subTest(shell=shell):
+                box = self.box(shell, "winget")
+                result = box.run(noninteractive=True)
+                self.assertSucceeded(result)
+                self.assertAsked(result, "ruff", "clangd")
+                self.assertWingetCalls(box, "astral-sh.ruff", "LLVM.clangd")
 
     def test_choco_is_used_without_winget(self):
         for shell in PS_SHELLS:

@@ -12,8 +12,8 @@ My personal Vim setup for Linux, macOS, and Windows. Inspired by
   buffer, and trailing whitespace is stripped on save.
 - 4-space tabs by default, spaces for Python, Vim and YAML. A repo's
   `.editorconfig` overrides that (Vim 9.1 or later, which ships the package).
-- ALE lints Python with ruff and C++ with clangd, when they are installed: see
-  [Optional tools](#optional-tools).
+- ALE lints Python with ruff and C++ with clangd: the installers offer to
+  install them, see [ruff and clangd](#ruff-and-clangd).
 - [IdeaVim](https://github.com/JetBrains/ideavim) support: `.ideavimrc` loads the
   same `.vimrc`, which skips the parts IdeaVim can't run.
 
@@ -42,7 +42,7 @@ installers set it up and install them all. After adding a `Plugin` line to the
 | ------ | ------------ | -------------------- |
 | [bufexplorer](https://github.com/jlanzarotta/bufexplorer) | Lists the open buffers, to switch between them or close them | `,bb` toggles it. Its own `,bs` and `,bv` open it in a horizontal or a vertical split |
 | [auto-pairs](https://github.com/jiangmiao/auto-pairs) | Types the closing bracket, paren or quote for you, and deletes the pair together | Defaults |
-| [ALE](https://github.com/dense-analysis/ale) | Lints as you edit and marks the problems in the sign column | Runs only ruff for Python and clangd for C++ (see [Optional tools](#optional-tools)). `:ALENext` and `:ALEPrevious` jump between problems; `:ALEDetail` shows the full message |
+| [ALE](https://github.com/dense-analysis/ale) | Lints as you edit and marks the problems in the sign column | Runs only ruff for Python and clangd for C++ (see [ruff and clangd](#ruff-and-clangd)). `:ALENext` and `:ALEPrevious` jump between problems; `:ALEDetail` shows the full message |
 | [vim-cpp-enhanced-highlight](https://github.com/octol/vim-cpp-enhanced-highlight) | Extra C++ highlighting for standard library names, class scopes and templates | Class-scope and template highlighting are on |
 | [nerdcommenter](https://github.com/preservim/nerdcommenter) | Comments and uncomments code in any language | Defaults: `,cc` comments, `,cu` uncomments and `,c<Space>` toggles the line or the selection |
 | [vim-fugitive](https://github.com/tpope/vim-fugitive) | Git inside Vim | Defaults: `:Git` opens the status window, `:Git blame` and `:Gdiffsplit` work on the current file, and `:Git <command>` runs anything else |
@@ -62,6 +62,7 @@ The installers are idempotent, so you can run them multiple times to update. Eac
 - Set up your vim files in the appropriate location
 - Configure ~/.vimrc and ~/.ideavimrc to point to the setup
 - Install Vundle and all plugins listed in your .vimrc
+- Offer to install ruff and clangd, which ALE uses: see [ruff and clangd](#ruff-and-clangd)
 
 |              | Unix          | Windows (PowerShell)        |
 | ------------ | ------------- | --------------------------- |
@@ -77,6 +78,19 @@ one setup: the `.vimrc` finds the abc-vim files in either `~/.vim` or
 
 For Linux, macOS, and Git Bash on Windows, including Git Bash inside WezTerm.
 Git for Windows already brings git and vim.
+
+On a new Linux machine, install git and curl first, since the commands below
+need them. On Ubuntu:
+
+```sh
+sudo apt update && sudo apt install -y git curl
+```
+
+On Fedora (curl is already there):
+
+```sh
+sudo dnf install -y git
+```
 
 **Option 1: Download and run the installer**
 
@@ -110,17 +124,31 @@ git clone https://github.com/aaronbcarlisle/abc-vim.git $env:USERPROFILE\vimfile
 powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\vimfiles\install.ps1
 ```
 
-### Optional tools
+### ruff and clangd
 
-The installers don't install the linters ALE uses. Without them everything
-else works and ALE stays quiet.
+ALE lints Python with ruff and C++ with clangd. At the end, each installer asks
+about each one that isn't on your `PATH` yet:
 
-| Tool   | Used for | Windows                                 | Linux / macOS                                                               |
-| ------ | -------- | --------------------------------------- | --------------------------------------------------------------------------- |
-| ruff   | Python   | `winget install --id astral-sh.ruff -e` | `pipx install ruff`, or `brew install ruff`                                 |
-| clangd | C++      | `winget install --id LLVM.clangd -e`    | `sudo apt install clangd`, or `brew install llvm` (add its `bin` to `PATH`) |
+```
+Install ruff? (y/n) [y]
+```
 
-Open a new terminal afterwards. In Vim, `:ALEInfo` shows which linters it found.
+Enter, or no input at all, means yes. A program that is already installed isn't
+asked about, so a second run asks nothing. If an install fails, the installer
+warns and carries on; ALE stays quiet without the linters and the rest works.
+
+| Where             | ruff                                                      | clangd                                                                         |
+| ----------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Windows, Git Bash | winget `astral-sh.ruff`                                   | winget `LLVM.clangd`                                                           |
+| Ubuntu            | `pipx install ruff`, after installing pipx with apt if needed | apt `clangd`                                                               |
+| Fedora            | dnf `ruff`                                                | dnf `clang-tools-extra`                                                        |
+| macOS             | `brew install ruff`                                       | `brew install llvm`, which the installer only prints: add its `bin` to `PATH`  |
+
+On Windows, PowerShell falls back to choco or scoop when there is no winget.
+When the installer can't run the install itself (no package for your distro, no
+known package manager, or you aren't root and have no `sudo`), it prints the
+command instead. Open a new terminal afterwards. In Vim, `:ALEInfo` shows which
+linters it found.
 
 ### Replacing a modified install (`--force` / `-Force`)
 

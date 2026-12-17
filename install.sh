@@ -22,6 +22,7 @@
 #   3. Link ~/.vimrc to the tracked config.
 #   4. Install (or update) Vundle.
 #   5. Install (and update) the plugins listed in the .vimrc.
+#   6. Offer to install ruff and clangd, the linters ALE uses (y/n, default y).
 # Anything it replaces (~/.vimrc, ~/.ideavimrc, a ~/.vim that is not an abc-vim
 # checkout, or with --force a checkout with local changes) is moved to a
 # timestamped .bak.<stamp> backup first; nothing is deleted.
@@ -294,9 +295,88 @@ fi
 
 # --- install the plugins ---------------------------------------------------
 info "Installing and updating plugins via Vundle..."
-if vim +PluginUpdate +qall > /dev/null 2>&1; then
-    info "All done! Start vim to enjoy your ABC Vim setup."
-else
+if ! vim +PluginUpdate +qall > /dev/null 2>&1; then
     err "Vim exited non-zero during plugin installation. Re-run 'vim +PluginUpdate' to retry."
     exit 1
 fi
+
+# --- offer ruff and clangd (the linters ALE uses) ---------------------------
+# pipx puts ruff in ~/.local/bin: add it to PATH now, so a ruff from an earlier
+# run is found and not offered again.
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) PATH="$PATH:$HOME/.local/bin" ;;
+esac
+
+ROOT_OK=1
+SUDO=""
+if [ "$(id -u)" -ne 0 ]; then
+    if have sudo; then SUDO="sudo "; else ROOT_OK=0; fi
+fi
+
+# pkg_cmd PROGRAM - set CMD to the command that installs PROGRAM (empty when
+# this system has no package for it), and RUN to 0 when it can't be run from here.
+pkg_cmd() {
+    CMD=""
+    RUN=1
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*)
+            # Git Bash installs Windows programs; its own pacman is not for this.
+            have winget || return 0
+            [ "$1" = ruff ] && winget_id=astral-sh.ruff || winget_id=LLVM.clangd
+            CMD="winget install --id $winget_id -e --accept-source-agreements --accept-package-agreements"
+            return 0 ;;
+    esac
+    if have apt-get; then
+        RUN=$ROOT_OK
+        if [ "$1" = clangd ]; then
+            CMD="${SUDO}apt-get install -y clangd"
+        elif have pipx; then
+            CMD="pipx install ruff"
+            RUN=1
+        else
+            # Ubuntu has no ruff package
+            CMD="${SUDO}apt-get install -y pipx && pipx install ruff"
+        fi
+    elif have dnf; then
+        RUN=$ROOT_OK
+        [ "$1" = ruff ] && CMD="${SUDO}dnf install -y ruff" || CMD="${SUDO}dnf install -y clang-tools-extra"
+    elif have pacman; then
+        RUN=$ROOT_OK
+        [ "$1" = ruff ] && CMD="${SUDO}pacman -S --noconfirm ruff" || CMD="${SUDO}pacman -S --noconfirm clang"
+    elif have brew; then
+        if [ "$1" = ruff ]; then
+            CMD="brew install ruff"
+        else
+            # brew's llvm is keg-only, so clangd isn't on PATH until the user adds it
+            CMD="brew install llvm, then add its bin directory to PATH"
+            RUN=0
+        fi
+    fi
+}
+
+# offer PROGRAM - unless PROGRAM is on PATH, ask whether to install it; yes is the default.
+offer() {
+    have "$1" && return 0
+    pkg_cmd "$1"
+    printf 'Install %s? (y/n) [y] ' "$1"
+    reply=''             # bash leaves it unset when stdin is closed, which set -u rejects
+    read -r reply || :   # end of input leaves the reply empty, or holding an unterminated line
+    cr=$(printf '\r')
+    case "$reply" in
+        ''|"$cr"|[Yy]*)
+            if [ -z "$CMD" ]; then
+                warn "No package for $1 here. Install it with your package manager."
+            elif [ "$RUN" -eq 0 ]; then
+                warn "To install $1 yourself: $CMD"
+            else
+                # stdin from /dev/null so the installer can't read the next answer
+                eval "$CMD" < /dev/null || warn "Installing $1 failed. To install it yourself: $CMD"
+            fi ;;
+    esac
+}
+
+offer ruff
+offer clangd
+
+info "All done! Start vim to enjoy your ABC Vim setup."

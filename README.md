@@ -63,16 +63,20 @@ The installers are idempotent, so you can run them multiple times to update. Eac
 - Configure ~/.vimrc and ~/.ideavimrc to point to the setup
 - Install Vundle and all plugins listed in your .vimrc
 
-|              | Linux / macOS | Windows                     |
+|              | Unix          | Windows (PowerShell)        |
 | ------------ | ------------- | --------------------------- |
 | Vim files go | `~/.vim`      | `%USERPROFILE%\vimfiles`    |
 | Installer    | `install.sh`  | `install.ps1`               |
 
-On Windows, gvim and Git Bash's vim share one setup: the `.vimrc` finds the
-abc-vim files in either `~/.vim` or `%USERPROFILE%\vimfiles`, so it doesn't
-matter which installer you used.
+On Windows, use either set of commands: the Unix ones in Git Bash, including
+Git Bash inside WezTerm, or the PowerShell ones. gvim and Git Bash's vim share
+one setup: the `.vimrc` finds the abc-vim files in either `~/.vim` or
+`%USERPROFILE%\vimfiles`, so it doesn't matter which installer you used.
 
-### Linux / macOS
+### Unix
+
+For Linux, macOS, and Git Bash on Windows, including Git Bash inside WezTerm.
+Git for Windows already brings git and vim.
 
 **Option 1: Download and run the installer**
 
@@ -124,7 +128,7 @@ By default the installers update an existing abc-vim (or Vundle) checkout with
 `git pull --ff-only`, keeping any local commits or edits, and leave it alone
 (with a warning) if it can't fast-forward. To replace a checkout that has
 local changes or can't fast-forward with a fresh copy instead, add `--force`
-(Linux / macOS) or `-Force` (Windows) to the install command. The old checkout
+(Unix) or `-Force` (PowerShell) to the install command. The old checkout
 is backed up to `<dir>.bak.<timestamp>` first, so nothing is lost:
 
 ```sh

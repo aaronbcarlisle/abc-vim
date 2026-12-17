@@ -151,12 +151,16 @@ link_file() {
 }
 
 # --- dependency installation -----------------------------------------------
-# Picks whatever package manager is available. Uses sudo only when not root.
+# Uses sudo only when not root. ROOT_OK is 0 when there is no sudo to use.
+SUDO=""
+ROOT_OK=1
+if [ "$(id -u)" -ne 0 ]; then
+    if have sudo; then SUDO="sudo "; else ROOT_OK=0; fi
+fi
+
+# Picks whatever package manager is available.
 install_pkg() {
     pkg="$1"
-    SUDO=""
-    [ "$(id -u)" -ne 0 ] && have sudo && SUDO="sudo"
-
     if   have apt-get; then $SUDO apt-get update && $SUDO apt-get install -y "$pkg"
     elif have dnf;     then $SUDO dnf install -y "$pkg"
     elif have yum;     then $SUDO yum install -y "$pkg"
@@ -309,12 +313,6 @@ case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
     *) PATH="$PATH:$HOME/.local/bin" ;;
 esac
-
-ROOT_OK=1
-SUDO=""
-if [ "$(id -u)" -ne 0 ]; then
-    if have sudo; then SUDO="sudo "; else ROOT_OK=0; fi
-fi
 
 # pkg_cmd PROGRAM - set CMD to the command that installs PROGRAM (empty when
 # this system has no package for it), and RUN to 0 when it can't be run from here.

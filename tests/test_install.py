@@ -156,11 +156,11 @@ class Sandbox:
         remove_tree(self.root)
 
     def _copy_ps1(self):
-        # The registry PATH would replace the sandbox PATH and expose the real
-        # package managers, so the copy under test reads the sandbox PATH instead.
+        # The registry PATH would expose the real package managers, so the copy
+        # under test reads a stand-in that env() sets to the sandbox PATH.
         source = (REPO_ROOT / "install.ps1").read_bytes()
         lookup = rb"\[(?:System\.)?Environment\]::GetEnvironmentVariable\(\s*['\"]Path['\"]\s*,\s*['\"]%s['\"]\s*\)"
-        source = re.sub(lookup % b"Machine", lambda _: b"$env:Path", source, flags=re.I)
+        source = re.sub(lookup % b"Machine", lambda _: b"$env:FAKE_REGISTRY_PATH", source, flags=re.I)
         source = re.sub(lookup % b"User", lambda _: b"''", source, flags=re.I)
         if re.search(rb"GetEnvironmentVariable\(\s*['\"]Path['\"]", source, flags=re.I):
             raise AssertionError("test harness: install.ps1 reads the registry PATH in a form the harness misses")
@@ -262,7 +262,7 @@ class Sandbox:
                     if tool != "sudo" and any(os.path.lexists(directory / (tool + ext))
                                               for ext in (".exe", ".cmd", ".bat", ".ps1")):
                         raise AssertionError("test harness: a real %s is in %s" % (tool, directory))
-            env["PATH"] = os.pathsep.join(str(d) for d in dirs)
+            env["PATH"] = env["FAKE_REGISTRY_PATH"] = os.pathsep.join(str(d) for d in dirs)
         elif IS_WINDOWS:
             env["FAKE_BIN_WINDOWS"] = str(self.bin)
             env["PATH"] = os.pathsep.join([str(git_root() / "cmd"), os.path.join(os.environ["SystemRoot"], "System32")])
@@ -667,6 +667,20 @@ class PowerShellInstallerTest(InstallerTest):
                 self.assertSucceeded(result)
                 self.assertAsked(result, "ruff", "clangd")
                 self.assertWingetCalls(box, "astral-sh.ruff", "LLVM.clangd")
+
+    def test_a_program_only_on_this_terminals_path_is_not_offered(self):
+        for shell in PS_SHELLS:
+            with self.subTest(shell=shell):
+                box = self.box(shell, "winget")
+                venv = box.root / "venv"
+                venv.mkdir()
+                (venv / "ruff.cmd").write_bytes(b"@exit /b 0\r\n")
+                env = box.env
+                box.env = lambda: dict(env(), PATH=str(venv) + os.pathsep + env()["PATH"])
+                result = box.run(stdin=b"")
+                self.assertSucceeded(result)
+                self.assertAsked(result, "clangd")
+                self.assertWingetCalls(box, "LLVM.clangd")
 
     def test_choco_is_used_without_winget(self):
         for shell in PS_SHELLS:

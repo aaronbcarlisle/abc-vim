@@ -98,8 +98,10 @@ function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
 # --- dependency installation -----------------------------------------------
 function Update-SessionPath {
-    # Refresh PATH for this session so a freshly installed tool is found.
-    $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+    # Add the registry PATH to this session's so a freshly installed tool is found.
+    # Adding, not replacing, keeps what only this terminal has (an activated venv, say).
+    $env:Path = $env:Path + ';' +
+                [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
                 [System.Environment]::GetEnvironmentVariable('Path', 'User')
 }
 

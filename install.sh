@@ -22,6 +22,7 @@
 #   3. Link ~/.vimrc to the tracked config.
 #   4. Install (or update) Vundle.
 #   5. Install (and update) the plugins listed in the .vimrc.
+#   6. Offer to install ruff and clangd, the linters ALE uses (y/n, default y).
 # Anything it replaces (~/.vimrc, ~/.ideavimrc, a ~/.vim that is not an abc-vim
 # checkout, or with --force a checkout with local changes) is moved to a
 # timestamped .bak.<stamp> backup first; nothing is deleted.
@@ -150,12 +151,16 @@ link_file() {
 }
 
 # --- dependency installation -----------------------------------------------
-# Picks whatever package manager is available. Uses sudo only when not root.
+# Uses sudo only when not root. ROOT_OK is 0 when there is no sudo to use.
+SUDO=""
+ROOT_OK=1
+if [ "$(id -u)" -ne 0 ]; then
+    if have sudo; then SUDO="sudo "; else ROOT_OK=0; fi
+fi
+
+# Picks whatever package manager is available.
 install_pkg() {
     pkg="$1"
-    SUDO=""
-    [ "$(id -u)" -ne 0 ] && have sudo && SUDO="sudo"
-
     if   have apt-get; then $SUDO apt-get update && $SUDO apt-get install -y "$pkg"
     elif have dnf;     then $SUDO dnf install -y "$pkg"
     elif have yum;     then $SUDO yum install -y "$pkg"
@@ -175,7 +180,8 @@ ensure_dep() {
         return 0
     fi
     warn "'$1' is not installed - attempting to install it..."
-    if install_pkg "$1" && have "$1"; then
+    # stdin from /dev/null so the installer can't read answers meant for the prompts
+    if install_pkg "$1" < /dev/null && have "$1"; then
         info "Installed '$1'."
     else
         err "Could not install '$1'. Aborting."
@@ -294,9 +300,89 @@ fi
 
 # --- install the plugins ---------------------------------------------------
 info "Installing and updating plugins via Vundle..."
-if vim +PluginUpdate +qall > /dev/null 2>&1; then
-    info "All done! Start vim to enjoy your ABC Vim setup."
-else
+# stdin from /dev/null: vim spins forever on a closed stdin and would eat piped answers.
+if ! vim +PluginUpdate +qall > /dev/null 2>&1 < /dev/null; then
     err "Vim exited non-zero during plugin installation. Re-run 'vim +PluginUpdate' to retry."
     exit 1
 fi
+
+# --- offer ruff and clangd (the linters ALE uses) ---------------------------
+# pipx puts ruff in ~/.local/bin: add it to PATH now, so a ruff from an earlier
+# run is found and not offered again.
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) PATH="$PATH:$HOME/.local/bin" ;;
+esac
+
+# pkg_cmd PROGRAM - set CMD to the command that installs PROGRAM (empty when
+# this system has no package for it), and RUN to 0 when it can't be run from here.
+pkg_cmd() {
+    CMD=""
+    RUN=1
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*)
+            # Git Bash installs Windows programs; its own pacman is not for this.
+            have winget || return 0
+            [ "$1" = ruff ] && winget_id=astral-sh.ruff || winget_id=LLVM.clangd
+            CMD="winget install --id $winget_id -e --accept-source-agreements --accept-package-agreements"
+            return 0 ;;
+    esac
+    if have apt-get; then
+        RUN=$ROOT_OK
+        # update first: a new machine's package lists are empty. It runs on its
+        # own (;) so an offline update doesn't stop an install from the cache.
+        if [ "$1" = clangd ]; then
+            CMD="${SUDO}apt-get update; ${SUDO}apt-get install -y clangd"
+        elif have pipx; then
+            CMD="pipx install ruff"
+            RUN=1
+        else
+            # Ubuntu has no ruff package
+            CMD="${SUDO}apt-get update; ${SUDO}apt-get install -y pipx && pipx install ruff"
+        fi
+    elif have dnf; then
+        RUN=$ROOT_OK
+        [ "$1" = ruff ] && CMD="${SUDO}dnf install -y ruff" || CMD="${SUDO}dnf install -y clang-tools-extra"
+    elif have pacman; then
+        RUN=$ROOT_OK
+        [ "$1" = ruff ] && CMD="${SUDO}pacman -S --noconfirm ruff" || CMD="${SUDO}pacman -S --noconfirm clang"
+    elif have brew; then
+        if [ "$1" = ruff ]; then
+            CMD="brew install ruff"
+        else
+            # brew's llvm is keg-only, so clangd isn't on PATH until the user adds it
+            CMD="brew install llvm, then add its bin directory to PATH"
+            RUN=0
+        fi
+    fi
+}
+
+# offer PROGRAM - unless PROGRAM is on PATH, ask whether to install it; yes is the default.
+offer() {
+    have "$1" && return 0
+    pkg_cmd "$1"
+    printf 'Install %s? (y/n) [y] ' "$1"
+    reply=''             # bash leaves it unset when stdin is closed, which set -u rejects
+    read -r reply || :   # end of input leaves the reply empty, or holding an unterminated line
+    cr=$(printf '\r')
+    case "$reply" in
+        ''|"$cr"|[Yy]*)
+            if [ -z "$CMD" ]; then
+                warn "No package for $1 here. Install it with your package manager."
+            elif [ "$RUN" -eq 0 ]; then
+                warn "To install $1 yourself: $CMD"
+            else
+                # stdin from /dev/null so the installer can't read the next answer
+                eval "$CMD" < /dev/null || warn "Installing $1 failed. To install it yourself: $CMD"
+            fi ;;
+    esac
+}
+
+# One group to the end of the file: bash piped a script (curl ... | bash) parses
+# all of it before the first read, so the reads can't take the script's own lines.
+{
+    offer ruff
+    offer clangd
+
+    info "All done! Start vim to enjoy your ABC Vim setup."
+}

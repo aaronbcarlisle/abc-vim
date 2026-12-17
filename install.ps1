@@ -22,6 +22,7 @@
 #   3. Place .vimrc in %USERPROFILE% (symlink if possible, otherwise a copy).
 #   4. Install (or update) Vundle.
 #   5. Install (and update) the plugins listed in the .vimrc.
+#   6. Offer to install ruff and clangd, the linters ALE uses (y/n, default y).
 # Anything it replaces (.vimrc, .ideavimrc, a vimfiles that is not an abc-vim
 # checkout, or with -Force a checkout with local changes) is moved to a
 # timestamped .bak.<stamp> backup first; nothing is deleted.
@@ -97,20 +98,42 @@ function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
 # --- dependency installation -----------------------------------------------
 function Update-SessionPath {
-    # Refresh PATH for this session so a freshly installed tool is found.
-    $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+    # Add the registry PATH to this session's so a freshly installed tool is found.
+    # Adding, not replacing, keeps what only this terminal has (an activated venv, say).
+    # Only new entries: each call would otherwise grow PATH past Windows' 32767-character limit.
+    $entries = $env:Path -split ';'
+    $registry = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
                 [System.Environment]::GetEnvironmentVariable('Path', 'User')
+    foreach ($p in $registry -split ';') {
+        if ($p -and $entries -notcontains $p) { $entries += $p }
+    }
+    $env:Path = $entries -join ';'
 }
 
 # Try every package manager present on PATH in turn, not just the first one:
 # if winget is installed but its install fails, fall back to choco then scoop.
-function Ensure-Dep($cmd, $wingetId, $chocoId, $scoopId) {
+#
+# With -Optional, ask first (yes is the default) and warn instead of throwing.
+function Ensure-Dep($cmd, $wingetId, $chocoId, $scoopId, [switch]$Optional) {
     if (Have $cmd) { return }
-    Write-Warn "'$cmd' is not installed - attempting to install it..."
+    if ($Optional) {
+        # Read-Host prints no prompt when stdin is piped, so print it ourselves.
+        Write-Host "Install ${cmd}? (y/n) [y] " -NoNewline
+        $reply = ''
+        try { $reply = Read-Host }
+        catch [System.ArgumentException], [System.Management.Automation.PSInvalidOperationException] {
+            # Closed stdin (Windows PowerShell 5.1) or -NonInteractive: nobody to ask, so take the default.
+        }
+        # Anything but Enter or yes skips, as in install.sh.
+        if ($reply -notmatch '^\s*(y|$)') { return }
+    } else {
+        Write-Warn "'$cmd' is not installed - attempting to install it..."
+    }
+    # $null as input so an installer can't read the next prompt's answer.
     $managers = @(
-        @{ Name = 'winget'; Action = { winget install --id $wingetId -e --source winget --accept-source-agreements --accept-package-agreements } },
-        @{ Name = 'choco';  Action = { choco install $chocoId -y } },
-        @{ Name = 'scoop';  Action = { scoop install $scoopId } }
+        @{ Name = 'winget'; Action = { $null | winget install --id $wingetId -e --source winget --accept-source-agreements --accept-package-agreements } },
+        @{ Name = 'choco';  Action = { $null | choco install $chocoId -y } },
+        @{ Name = 'scoop';  Action = { $null | scoop install $scoopId } }
     )
     $tried = $false
     foreach ($m in $managers) {
@@ -121,10 +144,12 @@ function Ensure-Dep($cmd, $wingetId, $chocoId, $scoopId) {
         Update-SessionPath
         if (Have $cmd) { Write-Info "Installed '$cmd' via $($m.Name)."; return }
     }
-    if (-not $tried) {
-        throw "No supported package manager (winget/choco/scoop) found. Install '$cmd' manually and re-run."
+    $problem = if (-not $tried) {
+        "No supported package manager (winget/choco/scoop) found. Install '$cmd' manually and re-run."
+    } else {
+        "Could not install '$cmd' with any available package manager. Install it manually (or open a new terminal so PATH refreshes) and re-run."
     }
-    throw "Could not install '$cmd' with any available package manager. Install it manually (or open a new terminal so PATH refreshes) and re-run."
+    if ($Optional) { Write-Warn $problem } else { throw $problem }
 }
 
 Ensure-Dep 'git' 'Git.Git'   'git' 'git'
@@ -338,5 +363,11 @@ Write-Info 'Installing and updating plugins via Vundle...'
 if ($LASTEXITCODE -ne 0) {
     throw "Vim exited with code $LASTEXITCODE during plugin installation. Re-run 'vim +PluginUpdate' to retry."
 }
+
+# ALE's linters. Failing to install either is not fatal. The PATH of a terminal
+# opened before an earlier run is stale, so read it afresh or a second run asks again.
+Update-SessionPath
+Ensure-Dep 'ruff'   'astral-sh.ruff' 'ruff' 'ruff' -Optional
+Ensure-Dep 'clangd' 'LLVM.clangd'    'llvm' 'llvm' -Optional
 
 Write-Info 'All done! Start vim to enjoy your ABC Vim setup.'

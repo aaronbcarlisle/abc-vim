@@ -324,7 +324,7 @@ pkg_cmd() {
             # Git Bash installs Windows programs; its own pacman is not for this.
             have winget || return 0
             [ "$1" = ruff ] && winget_id=astral-sh.ruff || winget_id=LLVM.clangd
-            CMD="winget install --id $winget_id -e --accept-source-agreements --accept-package-agreements"
+            CMD="winget install --id $winget_id -e --source winget --accept-source-agreements --accept-package-agreements"
             return 0 ;;
     esac
     if have apt-get; then

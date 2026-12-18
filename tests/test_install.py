@@ -357,6 +357,7 @@ class ShInstallerTest(InstallerTest):
         for call, package in zip(calls, ids):
             self.assertTrue(call.startswith("winget install "), call)
             self.assertIn("--id %s -e" % package, call)
+            self.assertIn("--source winget", call)
             self.assertIn("--accept-source-agreements", call)
             self.assertIn("--accept-package-agreements", call)
             self.assertNotIn("--scope", call)
